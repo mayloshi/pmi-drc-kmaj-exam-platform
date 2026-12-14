@@ -1232,15 +1232,15 @@ export default function Home() {
     .filter((attempt) => attempt.lotId === PMP_INITIAL_LOT_ID && attempt.status === "submitted" &&
       attempt.submittedAt && isSameGuest(candidate, attempt))
     .sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? ""))[0];
-  const visibleLots = examLots.filter((lot) => lot.examType === candidate.examType);
+  const visibleLots = examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === candidate.examType);
   const lotSections = EXAM_SECTIONS.map((examType) => ({
     examType,
-    lots: examLots.filter((lot) => lot.examType === examType),
+    lots: examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === examType),
   }));
   const selectedSection = selectedExamCategory
     ? {
         examType: selectedExamCategory,
-        lots: examLots.filter((lot) => lot.examType === selectedExamCategory),
+        lots: examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === selectedExamCategory),
       }
     : null;
   const canAccessLots =
@@ -2010,7 +2010,7 @@ export default function Home() {
         return;
       }
     } else if (!includedPmpAttempt && voucher) {
-      const typedLots = examLots.filter((item) => item.examType === lot.examType && item.id !== PMP_INITIAL_LOT_ID);
+      const typedLots = examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === lot.examType && item.id !== PMP_INITIAL_LOT_ID);
       const allowedLots = allowedLotsForVoucher(typedLots, voucher);
       if (!allowedLots.some((item) => item.id === lot.id)) {
         setAccessNotice(t.voucherAccessDenied);
