@@ -2630,7 +2630,7 @@ export default function Home() {
             <button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button>
             <button className="danger-button" onClick={() => window.confirm("Annuler cet examen ? Aucun score ne sera enregistré.") && submitAttempt("cancelled")}>{t.cancel}</button>
           </aside>
-          <div className="questions">
+          <div className="questions"><div role="group" aria-label={language === "fr" ? "Commandes de l’examen" : "Exam actions"} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}><button onClick={() => submitAttempt("saved")}>{t.save}</button><button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button><button className="danger-button" onClick={() => window.confirm(language === "fr" ? "Annuler cet examen ? Aucun score ne sera enregistré." : "Cancel this exam? No score will be recorded.") && submitAttempt("cancelled")}>{t.cancel}</button></div>
             {selectedLot.questions.map((question, index) => (
               <article className="question-card" id={question.id} key={question.id}>
                 <div className="question-top">
