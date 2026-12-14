@@ -122,7 +122,7 @@ type SupabaseAuthSession = {
 
 const PMP_INITIAL_LOT_ID = "pmp-initial-assessment";
 
-const UPDATED_AT = "2026-11-18";
+const VERSION = "v1.0.9"; const UPDATED_AT = "2026-11-18";
 const PLATFORM_URL = "https://test.pmi-drcongo.org/";
 const AUTH_REDIRECT_URL = PLATFORM_URL;
 const STORAGE_ATTEMPTS = "pmi-drc-kmaj-attempts";
