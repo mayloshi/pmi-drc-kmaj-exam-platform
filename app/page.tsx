@@ -22,6 +22,8 @@ type Question = {
   id: string;
   type: QuestionType;
   prompt: LocalizedText;
+  figures?: string[];
+  correctionFigures?: string[];
   options: LocalizedText[];
   correct: number[];
   explanation: LocalizedText;
@@ -38,6 +40,17 @@ type ExamLot = {
   questionCount: number;
   questions: Question[];
 };
+
+function QuestionFigures({ sources }: { sources?: string[] }) {
+  return sources?.filter((source) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(source)).map((source, index) => (
+    <img
+      key={index}
+      src={source}
+      alt={`Figure ${index + 1}`}
+      style={{ maxWidth: "100%", height: "auto", display: "block", marginBlock: "0.75rem" }}
+    />
+  ));
+}
 
 type Candidate = {
   name: string;
@@ -1012,6 +1025,8 @@ function normalizeSupabaseLots(lotRows: Record<string, unknown>[], questionRows:
           id: String(question.id),
           type: question.question_type === "multiple" ? "multiple" : "single",
           prompt: { fr: String(question.prompt_fr || ""), en: String(question.prompt_en || "") },
+          figures: arrayFromJson(question.figures),
+          correctionFigures: arrayFromJson(question.correction_figures),
           options: optionsFr.map((option, index) => ({ fr: option, en: optionsEn[index] || option })),
           correct: numberArrayFromJson(question.correct_indexes),
           explanation: { fr: String(question.explanation_fr || ""), en: String(question.explanation_en || "") },
@@ -1023,7 +1038,9 @@ function normalizeSupabaseLots(lotRows: Record<string, unknown>[], questionRows:
           approach: { fr: String(question.approach_fr || ""), en: String(question.approach_en || "") },
         };
       });
-    if (lot.id === PMP_INITIAL_LOT_ID) questions.sort((a, b) => a.id.localeCompare(b.id));
+    if (lot.id === PMP_INITIAL_LOT_ID || /^pmp-2026-practice-set-[456]$/.test(String(lot.id))) {
+      questions.sort((a, b) => a.id.localeCompare(b.id));
+    }
     return {
       id: String(lot.id),
       examType: parseExamType(lot.exam_type),
@@ -2596,6 +2613,7 @@ export default function Home() {
                         <p>{lotDescription(lot, language)}</p>
                         <div className="chips">
                           <span>{lot.questions.length} questions</span>
+                          {/^pmp-2026-practice-set-[123]$/.test(lot.id) && <span>{language === "fr" ? "Niveau facile à intermédiaire" : "Easy to intermediate"}</span>}
                           <span>{lot.questions.length ? Math.round(durationFor(lot.questionCount, lot.id) / 60) : "-"} min</span>
                           <span>{lot.examType === "CISSP" ? "EN" : "FR / EN"}</span>
                         </div>
@@ -2637,7 +2655,8 @@ export default function Home() {
                   <span>Question {index + 1}</span>
                   <button onClick={() => setHighlighted((items) => items.includes(question.id) ? items.filter((item) => item !== question.id) : [...items, question.id])}>{highlighted.includes(question.id) ? "Retirer la surbrillance" : t.highlighted}</button>
                 </div>
-                <h2>{question.prompt[language]}</h2>
+                <h2 style={{ whiteSpace: "pre-line" }}>{question.prompt[language]}</h2>
+                <QuestionFigures sources={question.figures} />
                 <div className="options">
                   {question.options.map((option, optionIndex) => (
                     <label className="option" key={option[language]}>
@@ -3039,7 +3058,9 @@ function QuestionReview({ question, index, given, language }: { question: Questi
         <span>ECO: {question.eco[language]}</span>
         <span>#{index + 1}</span>
       </div>
-      <h3>{index + 1}. {question.prompt[language]}</h3>
+      <h3 style={{ whiteSpace: "pre-line" }}>{index + 1}. {question.prompt[language]}</h3>
+      <QuestionFigures sources={question.figures} />
+      <QuestionFigures sources={question.correctionFigures} />
       <div className="correction-options">
         {question.options.map((option, optionIndex) => {
           const selected = given.includes(optionIndex);
