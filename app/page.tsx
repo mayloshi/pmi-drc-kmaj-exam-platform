@@ -2478,11 +2478,20 @@ export default function Home() {
         <button onClick={() => setView("trainer")}>🔐 {t.trainer}</button>
       </section>
 
-      <nav className="quick-nav" aria-label="Navigation rapide">
-        <button onClick={goHome}>⌂ {t.home}</button>
-        <button onClick={goTop}>↑ {t.top}</button>
-        <button onClick={() => withBusy(t.loadingData, goExams)} disabled={Boolean(busyMessage)}>▦ {t.exams}</button>
-        <button onClick={() => withBusy(t.loadingData, isSupabaseConfigured(settings) ? refreshRemoteData : () => window.location.reload())} disabled={Boolean(busyMessage)}>↻ {t.refresh}</button>
+      <nav className={`quick-nav${view === "exam" ? " quick-nav-exam" : ""}`} aria-label="Navigation rapide">
+        <div className="quick-nav-links">
+          <button onClick={goHome}>⌂ {t.home}</button>
+          <button onClick={goTop}>↑ {t.top}</button>
+          <button onClick={() => withBusy(t.loadingData, goExams)} disabled={Boolean(busyMessage)}>▦ {t.exams}</button>
+          <button onClick={() => withBusy(t.loadingData, isSupabaseConfigured(settings) ? refreshRemoteData : () => window.location.reload())} disabled={Boolean(busyMessage)}>↻ {t.refresh}</button>
+        </div>
+        {view === "exam" && (
+          <div className="persistent-exam-actions" role="group" aria-label={language === "fr" ? "Commandes de l’examen" : "Exam actions"}>
+            <button onClick={() => submitAttempt("saved")}>{t.save}</button>
+            <button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button>
+            <button className="danger-button" onClick={() => window.confirm(language === "fr" ? "Annuler cet examen ? Aucun score ne sera enregistré." : "Cancel this exam? No score will be recorded.") && submitAttempt("cancelled")}>{t.cancel}</button>
+          </div>
+        )}
       </nav>
 
       {view === "home" && (
@@ -2636,7 +2645,6 @@ export default function Home() {
             </div>
           </aside>
           <div className="questions">
-            <div className="persistent-exam-actions" role="group" aria-label={language === "fr" ? "Commandes de l’examen" : "Exam actions"}><button onClick={() => submitAttempt("saved")}>{t.save}</button><button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button><button className="danger-button" onClick={() => window.confirm(language === "fr" ? "Annuler cet examen ? Aucun score ne sera enregistré." : "Cancel this exam? No score will be recorded.") && submitAttempt("cancelled")}>{t.cancel}</button></div>
             {selectedLot.questions.map((question, index) => (
               <article className="question-card" id={question.id} key={question.id}>
                 <div className="question-top">
