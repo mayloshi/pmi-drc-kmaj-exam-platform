@@ -275,7 +275,6 @@ const seedLots: ExamLot[] = [
   capmLot3,
   pmpLot1,
   pmpLot2,
-  ...cisspLots,
   {
     id: "gp-placeholder",
     examType: "Gestion de projet",
@@ -346,7 +345,7 @@ const copy = {
     defaultLanguage: "Langue par défaut",
     attempts: "Tentatives",
     platformEyebrow: "Plateforme d'examens blancs",
-    heroTitle: "Examens blancs CAPM, PMP et CISSP",
+    heroTitle: "Examens blancs CAPM et PMP",
     heroText: "Choisissez votre langue, renseignez vos informations, puis lancez une tentative chronométrée.",
     updated: "Dernière mise à jour",
     pmiMembership: "Devenir membre PMI",
@@ -376,7 +375,7 @@ const copy = {
     endCorrection: "À la fin",
     dashboard: "Dashboard",
     trainerShort: "Formateur",
-    platformStructureNote: "Les lots sont organises par sections CAPM, PMP et CISSP. CISSP reste en anglais uniquement. Les domaines ECO, approches et performance domains ne s'affichent pas pendant l'examen.",
+    platformStructureNote: "Les lots publics sont organisés en sections CAPM et PMP. Les domaines ECO, approches et performance domains ne s'affichent pas pendant l'examen.",
     accountWithVoucher: "Créer ou utiliser un compte avec voucher",
     candidateAccount: "Compte candidat",
     accountHelp: "Pour creer un compte, renseignez votre nom, email, nature et mot de passe. Le voucher est associe automatiquement si le formateur l'a deja attribue a votre email.",
@@ -485,7 +484,7 @@ const copy = {
     defaultLanguage: "Default language",
     attempts: "Attempts",
     platformEyebrow: "Practice exam platform",
-    heroTitle: "CAPM, PMP, and CISSP practice exams",
+    heroTitle: "CAPM and PMP practice exams",
     heroText: "Choose your language, enter your information, then start a timed attempt.",
     updated: "Last updated",
     pmiMembership: "Become a PMI member",
@@ -515,7 +514,7 @@ const copy = {
     endCorrection: "At the end",
     dashboard: "Dashboard",
     trainerShort: "Trainer",
-    platformStructureNote: "Lots are organized into CAPM, PMP, and CISSP sections. CISSP stays English-only. ECO domains, approaches, and performance domains are hidden during the exam.",
+    platformStructureNote: "Public exams are organized into CAPM and PMP sections. ECO domains, approaches, and performance domains are hidden during the exam.",
     accountWithVoucher: "Create or use an account with voucher",
     candidateAccount: "Candidate account",
     accountHelp: "To create an account, enter your name, email, category, and password. The voucher is linked automatically if the trainer already assigned it to your email.",
@@ -1223,7 +1222,7 @@ export default function Home() {
   const [trainerPassword, setTrainerPassword] = useState("");
   const [trainerLoginError, setTrainerLoginError] = useState("");
   const [trainerUnlocked, setTrainerUnlocked] = useState(false);
-  const [cisspNotice, setCisspNotice] = useState("");
+  const [trainerToken, setTrainerToken] = useState("");
   const [settings, setSettings] = useState<AppSettings>(() => ({ ...DEFAULT_SETTINGS, ...loadJson<Partial<AppSettings>>(STORAGE_SETTINGS, {}) }));
   const [supabaseSession, setSupabaseSession] = useState<SupabaseAuthSession | null>(() => loadJson<SupabaseAuthSession | null>(STORAGE_SUPABASE_SESSION, null));
   const [voucherRecords, setVoucherRecords] = useState<VoucherRecord[]>(() => loadJson<VoucherRecord[]>(STORAGE_VOUCHERS, seedVouchers));
@@ -1249,12 +1248,12 @@ export default function Home() {
     .filter((attempt) => attempt.lotId === PMP_INITIAL_LOT_ID && attempt.status === "submitted" &&
       attempt.submittedAt && isSameGuest(candidate, attempt))
     .sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? ""))[0];
-  const visibleLots = examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === candidate.examType);
-  const lotSections = EXAM_SECTIONS.map((examType) => ({
+  const visibleLots = examLots.filter((item) => (trainerUnlocked || item.examType !== "CISSP") && ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === candidate.examType);
+  const lotSections = EXAM_SECTIONS.filter((type) => type !== "CISSP" || trainerUnlocked).map((examType) => ({
     examType,
     lots: examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === examType),
   }));
-  const selectedSection = selectedExamCategory
+  const selectedSection = selectedExamCategory && (selectedExamCategory !== "CISSP" || trainerUnlocked)
     ? {
         examType: selectedExamCategory,
         lots: examLots.filter((item) => ![pmpLot1.id, pmpLot2.id].includes(item.id) && item.examType === selectedExamCategory),
@@ -1278,12 +1277,13 @@ export default function Home() {
     }
   }
 
-  const candidateAttempts = attempts.filter((attempt) => candidateMatchesAttempt(candidate, attempt));
-  const candidateProfileSummaries = profileExamSummaries(candidateAttempts);
+  const candidateAttempts = attempts.filter((attempt) =>
+    (trainerUnlocked || attempt.candidate.examType !== "CISSP") && candidateMatchesAttempt(candidate, attempt),
+  );
+  const candidateProfileSummaries = profileExamSummaries(candidateAttempts).filter((summary) => summary.examType !== "CISSP" || trainerUnlocked);
 
-  async function unlockTrainer(forCissp = false) {
+  async function unlockTrainer() {
     setTrainerLoginError("");
-    setCisspNotice("");
     try {
       const session = await supabaseAuth<SupabaseAuthSession>("/auth/v1/token?grant_type=password", {
         email: normalizeEmail(trainerEmail),
@@ -1296,11 +1296,11 @@ export default function Home() {
         token: session.access_token,
       });
       if (allowed !== true) throw new Error("Trainer access denied");
+      setTrainerToken(session.access_token);
       setTrainerUnlocked(true);
-      if (forCissp) setSelectedExamCategory("CISSP");
+      await refreshRemoteData(session.access_token);
     } catch {
-      if (forCissp) setCisspNotice(t.cisspPasswordError);
-      else setTrainerLoginError(t.cisspPasswordError);
+      setTrainerLoginError(t.cisspPasswordError);
     } finally {
       setTrainerPassword("");
     }
@@ -1308,7 +1308,7 @@ export default function Home() {
 
   function chooseExamCategory(examType: ExamType) {
     setAccessNotice("");
-    setCisspNotice("");
+    if (examType === "CISSP" && !trainerUnlocked) return;
     setSelectedExamCategory(examType);
     updateCandidate({ examType, language: examType === "CISSP" ? "en" : candidate.language });
     if (examType === "CISSP") setLanguage("en");
@@ -1376,11 +1376,11 @@ export default function Home() {
     return parseSupabaseResponse<T>(response);
   }
 
-  async function supabaseRequestAll<T>(path: string, pageSize = 1000) {
+  async function supabaseRequestAll<T>(path: string, pageSize = 1000, token?: string) {
     const rows: T[] = [];
     for (let from = 0; ; from += pageSize) {
       const separator = path.includes("?") ? "&" : "?";
-      const page = await supabaseRequest<T[]>(`${path}${separator}limit=${pageSize}&offset=${from}`);
+      const page = await supabaseRequest<T[]>(`${path}${separator}limit=${pageSize}&offset=${from}`, { token });
       rows.push(...page);
       if (page.length < pageSize) return rows;
     }
@@ -1654,6 +1654,7 @@ export default function Home() {
       await supabaseRequest("/rest/v1/exam_lots?on_conflict=id", {
         method: "POST",
         body: cisspLots.map(lotToSupabase),
+        token: trainerToken,
         prefer: "resolution=merge-duplicates,return=representation",
       });
       setExamLots(mergeExamLots(seedLots, cisspLots));
@@ -1750,16 +1751,17 @@ export default function Home() {
     setView("select");
   }
 
-  async function refreshRemoteData() {
+  async function refreshRemoteData(privateToken = trainerToken) {
     try {
       if (isSupabaseConfigured(settings)) {
+        const publicCatalogFilter = privateToken ? "" : "&exam_type=neq.CISSP";
         const [remoteVouchers, remoteUsers, remoteAttempts, remoteAnswers, remoteLots, remoteQuestions] = await Promise.all([
           supabaseRequest<Record<string, string>[]>("/rest/v1/vouchers?select=*&order=created_at.desc"),
           supabaseRequest<Record<string, string>[]>("/rest/v1/profiles?select=*&order=created_at.desc"),
           supabaseRequestAll<Record<string, string | number | boolean | null>>("/rest/v1/attempts?select=*&order=started_at.desc"),
           supabaseRequestAll<Record<string, unknown>>("/rest/v1/attempt_answers?select=*"),
-          supabaseRequest<Record<string, unknown>[]>("/rest/v1/exam_lots?select=*&active=eq.true&order=created_at.asc"),
-          supabaseRequestAll<Record<string, unknown>>("/rest/v1/question_bank?select=*&active=eq.true&order=created_at.asc"),
+          supabaseRequest<Record<string, unknown>[]>(`/rest/v1/exam_lots?select=*&active=eq.true&order=created_at.asc${publicCatalogFilter}`, { token: privateToken }),
+          supabaseRequestAll<Record<string, unknown>>(`/rest/v1/question_bank?select=*&active=eq.true&order=created_at.asc${publicCatalogFilter}`, 1000, privateToken),
         ]);
         const nextVouchers = remoteVouchers.map(normalizeVoucherRecord).filter((voucher) => voucher.code);
         const nextUsers = remoteUsers.map(normalizeUserAccount).filter((user) => user.email);
@@ -2499,10 +2501,10 @@ export default function Home() {
                   <option key={setting.category} value={setting.category}>{voucherSettingLabel(setting, language)}</option>
                 ))}
               </select></label>
-              <label>{t.examType}<select value={candidate.examType} onChange={(event) => updateCandidate({ examType: event.target.value as ExamType })}>
+              <label>{t.examType}<select value={!trainerUnlocked && candidate.examType === "CISSP" ? "PMP" : candidate.examType} onChange={(event) => updateCandidate({ examType: event.target.value as ExamType })}>
                 <option>CAPM</option>
                 <option>PMP</option>
-                <option>CISSP</option>
+                {trainerUnlocked && <option>CISSP</option>}
                 <option value="Gestion de projet">{t.generalPm}</option>
               </select></label>
               <label>{t.defaultLanguage}<select value={candidate.language} onChange={(event) => updateCandidate({ language: event.target.value as Language })}>
@@ -2594,17 +2596,6 @@ export default function Home() {
                     <p>{completedPmpAssessment ? t.pmpAssessmentCompleted : t.pmpWelcome}</p>
                   </div>
                 )}
-                {selectedSection.examType === "CISSP" && !trainerUnlocked ? (
-                  <div className="cissp-lock">
-                    <p>{t.cisspLocked}</p>
-                    <div className="actions">
-                      <input type="email" autoComplete="username" value={trainerEmail} onChange={(event) => setTrainerEmail(event.target.value)} placeholder={t.email} aria-label={t.email} />
-                      <input type="password" autoComplete="current-password" value={trainerPassword} onChange={(event) => setTrainerPassword(event.target.value)} placeholder={t.trainerPassword} aria-label={t.trainerPassword} />
-                      <button className="primary" onClick={() => void withBusy(t.loadingAction, () => unlockTrainer(true))}>{t.cisspUnlock}</button>
-                    </div>
-                    {cisspNotice && <p className="error">{cisspNotice}</p>}
-                  </div>
-                ) : (
                   <div className="catalog-grid compact">
                     {selectedSection.lots.map((lot, index) => (
                       <article className={`test-card ${lotTone(lot, index)}`} key={lot.id}>
@@ -2621,7 +2612,6 @@ export default function Home() {
                       </article>
                     ))}
                   </div>
-                )}
               </section>
               )}
             </div>
@@ -2644,11 +2634,9 @@ export default function Home() {
                 <a key={question.id} href={`#${question.id}`} className={`${answers[question.id]?.length ? "done" : ""} ${highlighted.includes(question.id) ? "flagged" : ""}`}>{index + 1}</a>
               ))}
             </div>
-            <button onClick={() => submitAttempt("saved")}>{t.save}</button>
-            <button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button>
-            <button className="danger-button" onClick={() => window.confirm("Annuler cet examen ? Aucun score ne sera enregistré.") && submitAttempt("cancelled")}>{t.cancel}</button>
           </aside>
-          <div className="questions"><div role="group" aria-label={language === "fr" ? "Commandes de l’examen" : "Exam actions"} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}><button onClick={() => submitAttempt("saved")}>{t.save}</button><button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button><button className="danger-button" onClick={() => window.confirm(language === "fr" ? "Annuler cet examen ? Aucun score ne sera enregistré." : "Cancel this exam? No score will be recorded.") && submitAttempt("cancelled")}>{t.cancel}</button></div>
+          <div className="questions">
+            <div className="persistent-exam-actions" role="group" aria-label={language === "fr" ? "Commandes de l’examen" : "Exam actions"}><button onClick={() => submitAttempt("saved")}>{t.save}</button><button className="primary" onClick={() => submitAttempt("submitted")}>{t.submit}</button><button className="danger-button" onClick={() => window.confirm(language === "fr" ? "Annuler cet examen ? Aucun score ne sera enregistré." : "Cancel this exam? No score will be recorded.") && submitAttempt("cancelled")}>{t.cancel}</button></div>
             {selectedLot.questions.map((question, index) => (
               <article className="question-card" id={question.id} key={question.id}>
                 <div className="question-top">
@@ -2741,6 +2729,7 @@ export default function Home() {
                   <button className="primary" onClick={() => withBusy(t.loadingData, testSupabaseConnection)} disabled={Boolean(busyMessage)}>⇄ {language === "fr" ? "Tester Supabase" : "Test Supabase"}</button>
                   <button onClick={() => withBusy(t.loadingData, seedCapmLotsToSupabase)} disabled={Boolean(busyMessage)}>＋ {language === "fr" ? "Charger CAPM Lots 1-3" : "Load CAPM Lots 1-3"}</button>
                   <button onClick={() => withBusy(t.loadingData, seedPmpLotsToSupabase)} disabled={Boolean(busyMessage)}>＋ {language === "fr" ? "Charger PMP Lots 1-2" : "Load PMP Lots 1-2"}</button>
+                  <button onClick={() => { chooseExamCategory("CISSP"); setView("select"); }}>{language === "fr" ? "Ouvrir les examens CISSP" : "Open CISSP exams"}</button>
                   <button onClick={() => withBusy(t.loadingData, seedCisspLotsToSupabase)} disabled={Boolean(busyMessage)}>＋ {language === "fr" ? "Charger lots CISSP" : "Load CISSP lots"}</button>
                   <button onClick={() => withBusy(t.loadingData, refreshRemoteData)} disabled={Boolean(busyMessage)}>↻ {t.refresh}</button>
                 </div>
